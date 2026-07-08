@@ -1,0 +1,12 @@
+.git
+.next
+node_modules
+*.log
+.DS_Store
+.env.local
+.env.*.local
+.vercel
+tests
+vitest.config.ts
+tsconfig.test.json
+coverage

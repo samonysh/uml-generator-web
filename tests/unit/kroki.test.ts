@@ -1,0 +1,69 @@
+import { describe, it, expect } from 'vitest';
+import { toDarkSvg } from '../../src/lib/kroki';
+
+// Note: the exported network-dependent helpers (renderPlantUmlToSvg / tryRenderPlantUml)
+// are covered by the integration suite below at tests/integration/kroki-network.test.ts
+// (gated on network availability). This file covers the pure transformer only.
+
+describe('kroki - toDarkSvg (pure transform)', () => {
+  const LIGHT_SVG = [
+    '<?xml version="1.0"?>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" style="background:#FFFFFF;">',
+    '  <rect x="0" y="0" width="200" height="100" fill="#FFFFFF" stroke="#000000"/>',
+    '  <text x="10" y="20" fill="#000000" font-weight="bold">Title</text>',
+    '  <text x="10" y="40" fill="#000000">Body</text>',
+    '</svg>',
+  ].join('\n');
+
+  it('rewrites the root <svg> background to the dark palette', () => {
+    const out = toDarkSvg(LIGHT_SVG);
+    expect(out).toMatch(/background:#1e1e2e/);
+    expect(out).not.toMatch(/background:#FFFFFF/i);
+  });
+
+  it('rewrites inline black strokes to the dark fg color', () => {
+    const out = toDarkSvg(LIGHT_SVG);
+    expect(out).toContain('stroke="#c9d1d9"');
+    expect(out).not.toContain('stroke="#000000"');
+  });
+
+  it('rewrites #FFFFFF fills to the dark bg', () => {
+    const out = toDarkSvg(LIGHT_SVG);
+    expect(out).toContain('fill="#1e1e2e"');
+  });
+
+  it('promotes bold text fill to the strong fg color', () => {
+    const out = toDarkSvg(LIGHT_SVG);
+    // Bold text -> #f0f6fc, normal text -> #c9d1d9. Attribute order in the
+    // transformed SVG is not guaranteed (transform rewrites `fill=`, not the
+    // whole tag), so match on presence-per-line instead of a strict order.
+    const boldLine = out.split('\n').find((l) => l.includes('font-weight="bold"'));
+    expect(boldLine).toBeDefined();
+    expect(boldLine!).toContain('fill="#f0f6fc"');
+
+    const bodyLine = out.split('\n').find((l) => l.includes('>Body<'));
+    expect(bodyLine).toBeDefined();
+    expect(bodyLine!).toContain('fill="#c9d1d9"');
+  });
+
+  it('injects a background style when the root svg has none', () => {
+    const noBg = '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>';
+    const out = toDarkSvg(noBg);
+    expect(out).toMatch(/<svg[^>]*style="background:#1e1e2e;"/);
+  });
+
+  it('handles CSS-form fills (fill:#FFFFFF, fill:white)', () => {
+    const svg =
+      '<svg><rect style="fill:#FFFFFF;stroke:#000000"/><path style="fill: white"/></svg>';
+    const out = toDarkSvg(svg);
+    expect(out).toContain('fill:#1e1e2e');
+    expect(out).toContain('stroke:#c9d1d9');
+    expect(out).not.toMatch(/fill:\s*white/);
+  });
+
+  it('is a no-op for empty / non-string input', () => {
+    // @ts-expect-error - explicitly testing runtime guard
+    expect(toDarkSvg(null)).toBeNull();
+    expect(toDarkSvg('')).toBe('');
+  });
+});

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "regions": ["hnd1"],
+  "functions": {
+    "src/app/api/generate/route.ts": {
+      "maxDuration": 60
+    },
+    "src/app/api/render/route.ts": {
+      "maxDuration": 30
+    },
+    "src/app/api/v1/plantuml/generate/route.ts": {
+      "maxDuration": 60
+    },
+    "src/app/api/v1/plantuml/render/route.ts": {
+      "maxDuration": 30
+    },
+    "src/app/api/v1/plantuml/validate/route.ts": {
+      "maxDuration": 30
+    },
+    "src/app/api/v1/plantuml/encode/route.ts": {
+      "maxDuration": 10
+    },
+    "src/app/api/v1/plantuml/dark/route.ts": {
+      "maxDuration": 10
+    },
+    "src/app/api/v1/health/route.ts": {
+      "maxDuration": 10
+    }
+  },
+  "headers": [
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, max-age=0" }
+      ]
+    }
+  ]
+}

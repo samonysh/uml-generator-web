@@ -1,0 +1,9 @@
+node_modules/
+.next/
+out/
+.env*
+!.env.example
+!.env.test.example
+coverage/
+*.log
+.DS_Store
