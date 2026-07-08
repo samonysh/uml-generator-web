@@ -164,8 +164,16 @@ export default function SettingsPage() {
             className={`warn-box`}
             style={
               status.kind === 'ok'
-                ? { background: '#ecfdf5', border: '1px solid #6ee7b7', color: '#065f46' }
-                : { background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' }
+                ? {
+                    background: 'var(--ok-bg)',
+                    border: '1px solid var(--ok-border)',
+                    color: 'var(--ok-fg)',
+                  }
+                : {
+                    background: 'var(--err-bg)',
+                    border: '1px solid var(--err-border)',
+                    color: 'var(--err-fg)',
+                  }
             }
           >
             {status.msg}
@@ -222,14 +230,19 @@ export default function SettingsPage() {
 
         <div className="field">
           <label>API Token</label>
-          <div className="row">
+          <div className="row" style={{ alignItems: 'stretch' }}>
             <input
               type={showToken ? 'text' : 'password'}
               value={token}
               onChange={(e) => setToken(e.target.value)}
               placeholder="sk-..."
             />
-            <button onClick={() => setShowToken((v) => !v)}>{showToken ? '隐藏' : '显示'}</button>
+            <button
+              onClick={() => setShowToken((v) => !v)}
+              style={{ padding: '8px 14px', whiteSpace: 'nowrap', flexShrink: 0 }}
+            >
+              {showToken ? '隐藏' : '显示'}
+            </button>
           </div>
         </div>
 
