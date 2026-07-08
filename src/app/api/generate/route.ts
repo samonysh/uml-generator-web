@@ -6,7 +6,7 @@ import {
   buildRefinementUserPrompt,
   buildSyntaxFixUserPrompt,
 } from '@/lib/prompts';
-import { tryRenderPlantUml } from '@/lib/kroki';
+import { tryRenderPlantUml, sanitizePlantUmlSource } from '@/lib/kroki';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -87,7 +87,7 @@ function parseLlmJson(raw: string): ParsedLlmOutput | { error: string } {
   return {
     title: String(parsed.title).slice(0, 60),
     diagramType: String(parsed.diagramType ?? 'unknown'),
-    puml: String(parsed.puml),
+    puml: sanitizePlantUmlSource(String(parsed.puml)),
     notes: String(parsed.notes ?? ''),
   };
 }

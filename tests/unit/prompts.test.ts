@@ -28,6 +28,18 @@ describe('prompts - static content', () => {
     expect(SYSTEM_PROMPT).toMatch(/sequence/);
     expect(SYSTEM_PROMPT).toMatch(/state/);
   });
+
+  it('PLANTUML_CSS_PREAMBLE prefers CSS style over styling skinparams', () => {
+    expect(PLANTUML_CSS_PREAMBLE).not.toMatch(/^\s*skinparam\s+padding/m);
+    expect(PLANTUML_CSS_PREAMBLE).toMatch(/Padding\s+\d/);
+    expect(PLANTUML_CSS_PREAMBLE).toMatch(/skinparam\s+style\s+strictuml/);
+  });
+
+  it('SYSTEM_PROMPT forbids styling skinparams to avoid the yellow warning banner', () => {
+    expect(SYSTEM_PROMPT).toMatch(/CSS style/);
+    expect(SYSTEM_PROMPT).toMatch(/Please use CSS style/);
+    expect(SYSTEM_PROMPT).toMatch(/MUST NOT emit any `skinparam/);
+  });
 });
 
 describe('prompts - buildInitialUserPrompt', () => {

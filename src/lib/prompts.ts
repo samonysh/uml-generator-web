@@ -8,6 +8,8 @@ root {
   LineThickness 0.75
   RoundCorner 0
   Shadowing 0
+  Padding 4
+  Margin 4
 }
 title {
   FontSize 14
@@ -16,11 +18,13 @@ title {
   BackGroundColor transparent
   LineColor transparent
   LineThickness 0
+  Margin 6
 }
 note {
   BackGroundColor #FFFFFF
   LineColor #000000
   FontColor #000000
+  Padding 6
 }
 sequenceDiagram {
   actor       { BackGroundColor #FFFFFF; LineColor #000000; FontColor #000000 }
@@ -35,28 +39,27 @@ classDiagram {
   arrow { LineColor #000000; LineThickness 0.75 }
 }
 activityDiagram {
-  activity { BackGroundColor #FFFFFF; LineColor #000000; FontColor #000000; RoundCorner 10 }
+  activity { BackGroundColor #FFFFFF; LineColor #000000; FontColor #000000; RoundCorner 10; Padding 6 }
   arrow    { LineColor #000000; LineThickness 0.75 }
   diamond  { BackGroundColor #FFFFFF; LineColor #000000 }
 }
 useCaseDiagram {
   actor     { BackGroundColor #FFFFFF; LineColor #000000 }
-  usecase   { BackGroundColor #FFFFFF; LineColor #000000 }
-  rectangle { BackGroundColor #FFFFFF; LineColor #000000 }
+  usecase   { BackGroundColor #FFFFFF; LineColor #000000; Padding 6 }
+  rectangle { BackGroundColor #FFFFFF; LineColor #000000; Padding 8 }
 }
 componentDiagram {
-  component { BackGroundColor #FFFFFF; LineColor #000000 }
-  package   { BackGroundColor #FFFFFF; LineColor #000000 }
+  component { BackGroundColor #FFFFFF; LineColor #000000; Padding 6 }
+  package   { BackGroundColor #FFFFFF; LineColor #000000; Padding 8 }
 }
 stateDiagram {
-  state { BackGroundColor #FFFFFF; LineColor #000000; FontColor #000000 }
+  state { BackGroundColor #FFFFFF; LineColor #000000; FontColor #000000; Padding 6 }
   arrow { LineColor #000000 }
 }
 </style>
 
 skinparam style strictuml
-skinparam classAttributeIconSize 0
-skinparam padding 4`;
+skinparam classAttributeIconSize 0`;
 
 export const SYSTEM_PROMPT = `You are an expert PlantUML diagram author. Your task is to convert
 natural-language requirements into valid PlantUML source code that follows the
@@ -78,6 +81,29 @@ using the Visio UML 2.x stencil look.
    \`interface\` or \`abstract class\` keywords. Class attributes must use \`+ - # ~\` text markers
    (icons are disabled by the preamble).
 8. Actors are stick figures. Notes are white folded-corner rectangles.
+9. STYLING POLICY — CSS style ONLY:
+   - All visual attributes (colors, fonts, padding, margin, line thickness, corner radius,
+     shadowing, etc.) MUST be expressed inside the \`<style> ... </style>\` block of the
+     mandatory preamble.
+   - You MUST NOT emit any \`skinparam <attribute>\` lines that set styling — especially
+     \`skinparam padding\`, \`skinparam nodesep\`, \`skinparam ranksep\`, \`skinparam DefaultFontXxx\`,
+     \`skinparam BackgroundColor\`, \`skinparam ArrowColor\`, \`skinparam roundcorner\`,
+     \`skinparam shadowing\`, or any \`*BackgroundColor\` / \`*BorderColor\` variant.
+     Mixing \`<style>\` with those skinparams triggers a yellow warning banner
+     ("Please use CSS style instead of skinparam ...") on top of the diagram.
+   - The ONLY two \`skinparam\` lines you may keep are the exact two lines in the mandatory
+     preamble: \`skinparam style strictuml\` and \`skinparam classAttributeIconSize 0\` (these
+     are structural switches, not styling).
+   - If you need to tweak spacing, adjust it inside the CSS \`root { Padding ...; Margin ...; }\`
+     block — do NOT reintroduce \`skinparam padding\`.
+10. LAYOUT POLICY — avoid overflow / warning banners:
+    - Prefer \`left to right direction\` for use case / component / deployment diagrams
+      with more than 6 top-level elements.
+    - For sequence diagrams, keep each arrow label under ~25 characters; split longer
+      annotations into a \`note over A, B: ...\` block below the arrow.
+    - For class / activity diagrams, wrap or truncate any attribute/label longer than
+      ~24 characters so that no text overflows its box (the preamble already sets
+      generous Padding for each shape).
 
 ## Diagram type signals
 | Description signals | Diagram |
@@ -166,12 +192,16 @@ Kroki will 4xx and your diagram is unusable. Follow the WHITELIST columns only.
 - Nodes: \`node "K8s Node" as N { component ... }\`. Databases: \`database "Postgres" as DB\`.
 - Cloud: \`cloud "AWS" { ... }\`. Never invent \`kubernetes\` / \`docker\` keywords.
 
-## Common failure patterns to AVOID (Kroki will 4xx)
+## Common failure patterns to AVOID (Kroki will 4xx OR PlantUML will show a yellow warning banner)
 - \`back to :Step;\` in activity → use \`repeat / repeat while\`.
 - \`requires () IFoo\` / \`provides () IFoo\` in component → use \`X -( IFoo\` / \`X - () IFoo\`.
 - \`interface IFoo\` / \`abstract class Base\` as keyword → use \`class IFoo <<interface>>\`.
 - Multiple identical anchor names across nested blocks.
 - Chinese full-width brackets \`（）【】\` inside identifiers (labels are fine).
+- \`skinparam padding N\` / \`skinparam nodesep N\` / \`skinparam ranksep N\` / any other styling
+  \`skinparam\` combined with the mandatory \`<style>\` preamble → PlantUML will render a
+  yellow "Please use CSS style instead of skinparam ..." banner at the top of the image.
+  Put the equivalent property inside the CSS \`<style>\` block (e.g. \`root { Padding 4 }\`) instead.
 
 ## MANDATORY preamble (copy VERBATIM immediately after the opening delimiter)
 ${PLANTUML_CSS_PREAMBLE}

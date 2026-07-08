@@ -12,8 +12,32 @@ export function encodeForKroki(source: string): string {
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_');
 }
 
+/**
+ * 防御性清洗：当 puml 中既包含 `<style>` 块又包含 styling 类 `skinparam`（例如
+ * `skinparam padding 4`、`skinparam nodesep 60` 等）时，PlantUML 会在图顶生成
+ * "Please use CSS style instead of skinparam ..." 的黄色警告条。
+ *
+ * 系统 prompt 已经强制约束 LLM 只使用 CSS style，但 refinement 轮次或用户手工输入
+ * 仍可能残留这些 skinparam。这里在送到 Kroki 之前统一移除它们，保留仅有的两个
+ * 结构性开关 (`skinparam style strictuml` 与 `skinparam classAttributeIconSize`)。
+ */
+export function sanitizePlantUmlSource(source: string): string {
+  if (!source || typeof source !== 'string') return source;
+  if (!/<style\b/i.test(source)) return source;
+  const ALLOW = /^\s*skinparam\s+(style\s+strictuml|classAttributeIconSize)\b/i;
+  const STYLING_SKINPARAM = /^\s*skinparam\s+/i;
+  return source
+    .split('\n')
+    .filter((line) => {
+      if (!STYLING_SKINPARAM.test(line)) return true;
+      return ALLOW.test(line);
+    })
+    .join('\n');
+}
+
 export async function renderPlantUmlToSvg(source: string): Promise<string> {
-  const encoded = encodeForKroki(source);
+  const cleaned = sanitizePlantUmlSource(source);
+  const encoded = encodeForKroki(cleaned);
   const url = `${KROKI_BASE}/plantuml/svg/${encoded}`;
   const res = await fetch(url, { method: 'GET' });
   if (!res.ok) {
@@ -32,7 +56,8 @@ export async function tryRenderPlantUml(
   source: string,
 ): Promise<{ ok: true; svg: string } | { ok: false; status: number; error: string }> {
   try {
-    const encoded = encodeForKroki(source);
+    const cleaned = sanitizePlantUmlSource(source);
+    const encoded = encodeForKroki(cleaned);
     const url = `${KROKI_BASE}/plantuml/svg/${encoded}`;
     const res = await fetch(url, { method: 'GET' });
     if (res.ok) {
