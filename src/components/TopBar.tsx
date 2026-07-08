@@ -6,8 +6,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Theme = 'light' | 'dark';
 
-const NAV_COLLAPSED_KEY = 'uml_topbar_collapsed';
-
 function readInitialTheme(): Theme {
   if (typeof document === 'undefined') return 'light';
   const attr = document.documentElement.getAttribute('data-theme');
@@ -18,35 +16,22 @@ export function TopBar() {
   const pathname = usePathname();
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
+  const menuWrapRef = useRef<HTMLDivElement>(null);
 
   const [theme, setTheme] = useState<Theme>('light');
-  // 用户主动折叠 -> 收起为汉堡按钮；点击后弹出菜单
-  const [collapsed, setCollapsed] = useState(false);
-  // 折叠状态下菜单是否弹出
+  // 最右侧菜单是否展开
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     setTheme(readInitialTheme());
-    try {
-      const saved = localStorage.getItem(NAV_COLLAPSED_KEY);
-      if (saved === '1') {
-        setCollapsed(true);
-      } else if (saved === '0') {
-        setCollapsed(false);
-      } else if (typeof window !== 'undefined') {
-        // 首次访问：窄屏默认折叠
-        setCollapsed(window.matchMedia('(max-width: 720px)').matches);
-      }
-    } catch {}
   }, []);
 
-  // 折叠状态下，点击外部或按 Esc 关闭菜单
+  // 点击外部或按 Esc 关闭菜单
   useEffect(() => {
-    if (!collapsed || !menuOpen) return;
+    if (!menuOpen) return;
     const onDocClick = (e: MouseEvent) => {
-      if (!wrapRef.current) return;
-      if (!wrapRef.current.contains(e.target as Node)) setMenuOpen(false);
+      if (!menuWrapRef.current) return;
+      if (!menuWrapRef.current.contains(e.target as Node)) setMenuOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMenuOpen(false);
@@ -57,7 +42,7 @@ export function TopBar() {
       document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onKey);
     };
-  }, [collapsed, menuOpen]);
+  }, [menuOpen]);
 
   const isActive = useCallback(
     (p: string) => (pathname === p ? 'active' : ''),
@@ -108,124 +93,89 @@ export function TopBar() {
     });
   }, []);
 
-  const toggleCollapsed = useCallback(() => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(NAV_COLLAPSED_KEY, next ? '1' : '0');
-      } catch {}
-      if (!next) setMenuOpen(false);
-      return next;
-    });
-    setMenuOpen(false);
-  }, []);
-
-  const showMenu = !collapsed || menuOpen;
-
-  const actionsClass = collapsed
-    ? 'topbar-actions collapsed'
-    : 'topbar-actions';
-
   return (
     <div className="topbar">
       <div className="brand">📐 UML Generator</div>
+
+      {/* logo 右侧：页面导航链接 */}
+      <nav className="topbar-nav" aria-label="主导航">
+        <Link
+          href="/generator"
+          className={`nav-link ${isActive('/generator')}`}
+        >
+          生成器
+        </Link>
+        <Link
+          href="/settings"
+          className={`nav-link ${isActive('/settings')}`}
+        >
+          模型设置
+        </Link>
+        <Link href="/about" className={`nav-link ${isActive('/about')}`}>
+          About
+        </Link>
+      </nav>
+
       <div className="spacer" />
-      <div className="topbar-menu-wrap" ref={wrapRef}>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/json,.json"
+        style={{ display: 'none' }}
+        onChange={handleFileChange}
+      />
+
+      {/* 最右侧：功能菜单按钮，点击展开/折叠功能项 */}
+      <div className="topbar-menu-wrap" ref={menuWrapRef}>
         <button
           type="button"
           className="topbar-toggle"
-          aria-label={
-            collapsed
-              ? menuOpen
-                ? '收起菜单'
-                : '展开菜单'
-              : '折叠菜单'
-          }
-          aria-expanded={collapsed ? menuOpen : true}
-          title={collapsed ? '展开 / 折叠菜单' : '折叠菜单到汉堡按钮'}
-          onClick={() => {
-            if (collapsed) {
-              setMenuOpen((v) => !v);
-            } else {
-              toggleCollapsed();
-            }
-          }}
+          aria-label={menuOpen ? '收起菜单' : '展开菜单'}
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
+          title="功能菜单"
+          onClick={() => setMenuOpen((v) => !v)}
         >
           <span className="bar" aria-hidden />
         </button>
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="application/json,.json"
-          style={{ display: 'none' }}
-          onChange={handleFileChange}
-        />
-
-        {showMenu && (
-          <div className={actionsClass} role="menu">
-            <Link
-              href="/generator"
-              className={`nav-link ${isActive('/generator')}`}
-              onClick={closeMenu}
-            >
-              生成器
-            </Link>
-            <Link
-              href="/settings"
-              className={`nav-link ${isActive('/settings')}`}
-              onClick={closeMenu}
-            >
-              模型设置
-            </Link>
-            <Link
-              href="/about"
-              className={`nav-link ${isActive('/about')}`}
-              onClick={closeMenu}
-            >
-              About
-            </Link>
+        {menuOpen && (
+          <div className="topbar-menu" role="menu">
             <button
               type="button"
-              className="action-btn"
-              onClick={openImportPicker}
-            >
-              导入项目
-            </button>
-            <button
-              type="button"
-              className="action-btn"
+              className="menu-item"
+              role="menuitem"
               onClick={startNewProject}
             >
-              新建项目
+              <span className="menu-item-icon" aria-hidden>＋</span>
+              <span className="menu-item-label">新建项目</span>
             </button>
             <button
               type="button"
-              className={`action-btn${collapsed ? '' : ' icon-only'}`}
+              className="menu-item"
+              role="menuitem"
+              onClick={openImportPicker}
+            >
+              <span className="menu-item-icon" aria-hidden>↥</span>
+              <span className="menu-item-label">导入项目</span>
+            </button>
+            <button
+              type="button"
+              className="menu-item"
+              role="menuitem"
               onClick={toggleTheme}
               aria-label={
                 theme === 'dark' ? '切换到明亮模式' : '切换到深色模式'
               }
-              title={
-                theme === 'dark' ? '切换到明亮模式' : '切换到深色模式'
-              }
             >
-              <span aria-hidden>{theme === 'dark' ? '☀' : '☾'}</span>
-              {collapsed && (
-                <span>{theme === 'dark' ? '明亮模式' : '深色模式'}</span>
-              )}
+              <span className="menu-item-icon" aria-hidden>
+                {theme === 'dark' ? '☀' : '☾'}
+              </span>
+              <span className="menu-item-label">
+                {theme === 'dark' ? '明亮模式' : '深色模式'}
+              </span>
             </button>
-            {collapsed && (
-              <button
-                type="button"
-                className="action-btn"
-                onClick={toggleCollapsed}
-                aria-label="退出折叠"
-                title="展开为常驻工具栏"
-              >
-                展开为工具栏
-              </button>
-            )}
           </div>
         )}
       </div>
