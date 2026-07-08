@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toDarkSvg } from '../../src/lib/kroki';
+import { toDarkSvg, sanitizePlantUmlSource } from '../../src/lib/kroki';
 
 // Note: the exported network-dependent helpers (renderPlantUmlToSvg / tryRenderPlantUml)
 // are covered by the integration suite below at tests/integration/kroki-network.test.ts
@@ -65,5 +65,41 @@ describe('kroki - toDarkSvg (pure transform)', () => {
     // @ts-expect-error - explicitly testing runtime guard
     expect(toDarkSvg(null)).toBeNull();
     expect(toDarkSvg('')).toBe('');
+  });
+});
+
+describe('kroki - sanitizePlantUmlSource', () => {
+  it('strips styling skinparams when a <style> block is present', () => {
+    const src = [
+      '@startuml',
+      '<style>',
+      'root { FontSize 12 }',
+      '</style>',
+      'skinparam padding 4',
+      'skinparam nodesep 60',
+      'skinparam ranksep 40',
+      'skinparam style strictuml',
+      'skinparam classAttributeIconSize 0',
+      'title Demo',
+      '@enduml',
+    ].join('\n');
+    const out = sanitizePlantUmlSource(src);
+    expect(out).not.toMatch(/skinparam\s+padding/);
+    expect(out).not.toMatch(/skinparam\s+nodesep/);
+    expect(out).not.toMatch(/skinparam\s+ranksep/);
+    expect(out).toMatch(/skinparam\s+style\s+strictuml/);
+    expect(out).toMatch(/skinparam\s+classAttributeIconSize/);
+    expect(out).toContain('title Demo');
+  });
+
+  it('is a no-op when no <style> block exists', () => {
+    const src = '@startuml\nskinparam padding 4\ntitle X\n@enduml';
+    expect(sanitizePlantUmlSource(src)).toBe(src);
+  });
+
+  it('is a no-op for empty / non-string input', () => {
+    // @ts-expect-error - explicitly testing runtime guard
+    expect(sanitizePlantUmlSource(null)).toBeNull();
+    expect(sanitizePlantUmlSource('')).toBe('');
   });
 });
