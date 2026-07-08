@@ -2,6 +2,15 @@
 
 一个基于 Next.js 14 + TypeScript 的轻量后端应用，将自然语言需求转换为 uml-diagrams.org 风格的 PlantUML 图。
 
+## 与 plantuml-skill 的关系
+
+本项目是 [`plantuml-skill`](https://github.com/samonysh/plantuml-skill)（同名 Skill 也发布在 [ClawHub](https://clawhub.ai/samonysh/skills/plantuml-skill)）的 **Web 化承载与在线服务实现**：
+
+- **plantuml-skill**：一份 Skill 规范，定义了「自然语言 → PlantUML」这条流水线的 system prompt、图类型识别、uml-diagrams.org monochrome 前导块、结构化 JSON 输出协议、以及 Kroki 校验/自愈循环等约定。
+- **uml-generator-web（本项目）**：把该 Skill 的规范工程化落地为一个可部署的 Next.js 应用与稳定版 REST API。其 [`src/lib/prompts.ts`](src/lib/prompts.ts) 完整遵循 plantuml-skill 的 prompt 规范，`/api/v1/plantuml/*` 则以 HTTP 接口的形式对外暴露该 Skill 的能力。
+
+换句话说：**plantuml-skill 定义"怎么生成"，本项目负责"怎么在线跑起来"**。任何遵循 plantuml-skill 规范的 Agent / IDE 插件都可以直接调用本服务的 REST API 完成端到端生成与渲染。
+
 ## 特性
 
 - **模型设置页**：本地配置并加密保存 LLM `base_url` / `model_name` / `token`（存储在浏览器 localStorage）。支持导出加密凭据文件后重新导入。
@@ -11,6 +20,13 @@
 - **SVG 渲染**：通过 [kroki.io](https://kroki.io) 完成 PlantUML→SVG 渲染，服务端注入 `<style>` 生成深色主题版本。
 - **下载**：单独下载 `.puml` / 单独 SVG；打包下载包含 `.puml`、浅色/深色 SVG、以及记录每一轮对话（时间戳、需求、生成结果）的 `log.json`。
 - **多轮优化**：后续输入会将当前 `.puml` 及需求一并发送给 LLM，让 LLM 在现有代码基础上修改并重新渲染。
+
+## 最新更新
+
+- **深色模式与响应式顶栏**：新增 light / dark 主题切换（自动读取系统偏好），全站色彩迁移到主题变量；顶栏在窄屏下自动折叠，设置页 token 输入布局同步修复。
+- **模型设置页优化**：改进凭据输入、导入 / 导出体验以及在明暗两种主题下的视觉一致性。
+- **页面展示改进**：整理 `globals.css`，统一卡片、按钮、代码块在两种主题下的对比度与间距。
+- **导航栏按钮重设计**：重排顶栏操作区，主入口"新建项目"通过 `?new=<stamp>` 触发生成器页面 state reset，在 Vercel 生产环境下也能稳定清空客户端 state。
 
 ## 快速开始
 
@@ -198,3 +214,7 @@ curl -X POST https://<host>/api/v1/plantuml/generate \
 
 - 凭据仅保存在你自己的浏览器本地存储中，服务端只在每次生成请求时短暂读取转发。
 - 使用远程 Kroki 渲染会将 PlantUML 源码 POST 到 `kroki.io`。请勿使用含机密业务逻辑的图。
+
+## License
+
+本项目采用 [MIT License](./LICENSE) 开源，详见仓库根目录的 [`LICENSE`](./LICENSE) 文件。
