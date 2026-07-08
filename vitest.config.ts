@@ -9,12 +9,26 @@ export default defineConfig({
   },
   test: {
     globals: true,
-    environment: 'node',
     setupFiles: ['./tests/setup.ts'],
-    include: ['tests/**/*.test.ts'],
     testTimeout: 30_000,
-    environmentMatchGlobs: [
-      ['tests/unit/credentials.test.ts', 'jsdom'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          environment: 'node',
+          include: ['tests/**/*.test.ts'],
+          exclude: ['tests/unit/credentials.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'jsdom',
+          environment: 'jsdom',
+          include: ['tests/unit/credentials.test.ts'],
+        },
+      },
     ],
   },
 });
