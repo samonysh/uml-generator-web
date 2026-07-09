@@ -6,6 +6,8 @@ import { useSearchParams } from 'next/navigation';
 import JSZip from 'jszip';
 import { loadCredentials } from '@/lib/credentials';
 import { toDarkSvg } from '@/lib/kroki';
+import { loadTransparentMode } from '@/lib/transparentMode';
+import type { TraceStep, ExportedLog } from '@/lib/trace';
 
 interface Turn {
   id: string;
@@ -18,6 +20,8 @@ interface Turn {
   error?: string;
   /** Number of extra LLM turns spent auto-fixing Kroki syntax errors. */
   autoFixCount?: number;
+  /** 透明模式下：该轮从 LLM 调用到 Kroki 渲染的完整过程。 */
+  trace?: TraceStep[];
 }
 
 type ViewTab = 'code' | 'light' | 'dark';
@@ -49,10 +53,16 @@ function GeneratorInner() {
   const [rendering, setRendering] = useState(false);
   const [hasCreds, setHasCreds] = useState(true);
   const [importError, setImportError] = useState<string>('');
+  const [transparent, setTransparent] = useState<boolean>(false);
   const turnsEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setHasCreds(loadCredentials() !== null);
+    setTransparent(loadTransparentMode());
+    // 监听菜单切换（其它页面切换透明模式时，回来后同步一下）
+    const onFocus = () => setTransparent(loadTransparentMode());
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, []);
 
   useEffect(() => {
@@ -90,6 +100,7 @@ function GeneratorInner() {
         puml?: string;
         error?: string;
         autoFixCount?: number;
+        trace?: TraceStep[];
       }>;
       finalPuml?: string;
     };
@@ -112,6 +123,7 @@ function GeneratorInner() {
           notes: t.notes,
           error: t.error,
           autoFixCount: t.autoFixCount,
+          trace: Array.isArray(t.trace) ? t.trace : undefined,
         }))
       : [];
 
@@ -172,6 +184,10 @@ function GeneratorInner() {
       setHasCreds(false);
       return;
     }
+    // 每次提交前重新读取一次开关状态，保证菜单切换后即时生效
+    const transparentNow = loadTransparentMode();
+    setTransparent(transparentNow);
+
     setLoading(true);
     const turnId = uid();
     const pendingTurn: Turn = {
@@ -189,6 +205,7 @@ function GeneratorInner() {
       notes: string;
       lightSvg?: string;
       autoFixCount?: number;
+      trace?: TraceStep[];
     } | null = null;
     try {
       const res = await fetch('/api/generate', {
@@ -199,10 +216,17 @@ function GeneratorInner() {
           previousPuml: currentPuml || undefined,
           previousTitle: title || undefined,
           credentials: creds,
+          transparent: transparentNow,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
+        // 出错时也尽量保留 trace，方便排查
+        if (transparentNow && Array.isArray(data?.trace)) {
+          setTurns((prev) =>
+            prev.map((t) => (t.id === turnId ? { ...t, trace: data.trace as TraceStep[] } : t)),
+          );
+        }
         throw new Error(data?.error || `LLM 调用失败：HTTP ${res.status}`);
       }
       genData = {
@@ -212,6 +236,7 @@ function GeneratorInner() {
         notes: data.notes,
         lightSvg: typeof data.lightSvg === 'string' ? data.lightSvg : undefined,
         autoFixCount: Array.isArray(data.refinements) ? data.refinements.length : 0,
+        trace: Array.isArray(data.trace) ? (data.trace as TraceStep[]) : undefined,
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -248,6 +273,7 @@ function GeneratorInner() {
                   diagramType: genData!.diagramType,
                   notes: genData!.notes,
                   autoFixCount: genData!.autoFixCount,
+                  trace: genData!.trace,
                   error: `PlantUML 已生成，但 Kroki 渲染失败：${msg}`,
                 }
               : t,
@@ -278,6 +304,7 @@ function GeneratorInner() {
               diagramType: genData!.diagramType,
               notes: genData!.notes,
               autoFixCount: genData!.autoFixCount,
+              trace: genData!.trace,
             }
           : t,
       ),
@@ -314,9 +341,12 @@ function GeneratorInner() {
     zip.file(`${base}.puml`, currentPuml);
     if (lightSvg) zip.file(`${base}.light.svg`, lightSvg);
     if (darkSvg) zip.file(`${base}.dark.svg`, darkSvg);
-    const log = {
+    // 是否有任何一轮携带 trace（即启用过透明模式）
+    const anyTrace = turns.some((t) => Array.isArray(t.trace) && t.trace.length > 0);
+    const log: ExportedLog = {
       title,
       exported_at: new Date().toISOString(),
+      ...(anyTrace ? { transparent: true } : {}),
       turns: turns.map((t) => ({
         id: t.id,
         timestamp: t.timestamp,
@@ -326,6 +356,9 @@ function GeneratorInner() {
         notes: t.notes,
         puml: t.puml,
         error: t.error,
+        autoFixCount: t.autoFixCount,
+        // trace 只有存在时才写入；缺省时不会引入新字段，向下兼容旧解析器
+        ...(t.trace && t.trace.length > 0 ? { trace: t.trace } : {}),
       })),
       finalPuml: currentPuml,
     };
@@ -346,6 +379,11 @@ function GeneratorInner() {
           <div className={`title-txt${title ? '' : ' placeholder-title'}`}>
             {title || '标题：（首次输入需求后自动生成）'}
           </div>
+          {transparent && (
+            <span className="badge" title="透明模式已开启：本轮对话将记录完整调用轨迹">
+              透明模式
+            </span>
+          )}
         </div>
 
         <div className="turns">
@@ -370,6 +408,15 @@ function GeneratorInner() {
               {t.autoFixCount && t.autoFixCount > 0 && (
                 <div className="turn-body" style={{ color: '#b45309', marginTop: 6 }}>
                   ⓘ 已自动修正 {t.autoFixCount} 次语法错误后渲染成功
+                </div>
+              )}
+              {t.trace && t.trace.length > 0 && (
+                <div className="turn-body" style={{ color: 'var(--text-muted)', marginTop: 6 }}>
+                  ⓘ 已记录 {t.trace.length} 条透明模式轨迹（可打包下载后前往
+                  <Link href="/trajectory" style={{ marginLeft: 4, marginRight: 4 }}>
+                    模型轨迹
+                  </Link>
+                  页面查看）
                 </div>
               )}
               {t.error && (

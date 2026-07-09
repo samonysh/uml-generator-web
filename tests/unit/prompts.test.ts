@@ -29,16 +29,24 @@ describe('prompts - static content', () => {
     expect(SYSTEM_PROMPT).toMatch(/state/);
   });
 
-  it('PLANTUML_CSS_PREAMBLE prefers CSS style over styling skinparams', () => {
-    expect(PLANTUML_CSS_PREAMBLE).not.toMatch(/^\s*skinparam\s+padding/m);
+  it('PLANTUML_CSS_PREAMBLE uses CSS Padding and explicitly omits `skinparam style strictuml`', () => {
+    // The preamble intentionally does NOT emit `skinparam padding N` (that reintroduces
+    // the yellow warning banner) — spacing lives inside the CSS root {} block.
+    expect(PLANTUML_CSS_PREAMBLE).not.toMatch(/^\s*skinparam\s+padding\b/m);
     expect(PLANTUML_CSS_PREAMBLE).toMatch(/Padding\s+\d/);
-    expect(PLANTUML_CSS_PREAMBLE).toMatch(/skinparam\s+style\s+strictuml/);
+    // strictuml MUST NOT appear — it disables stick figures and ellipse-shaped use cases.
+    expect(PLANTUML_CSS_PREAMBLE).not.toMatch(/skinparam\s+style\s+strictuml/);
+    // The per-element skinparam blocks (actor / usecase / class / component ...) are what
+    // guarantee visible black borders + white fills for every diagram type.
+    expect(PLANTUML_CSS_PREAMBLE).toMatch(/skinparam\s+actor\s*\{/);
+    expect(PLANTUML_CSS_PREAMBLE).toMatch(/skinparam\s+usecase\s*\{/);
+    expect(PLANTUML_CSS_PREAMBLE).toMatch(/skinparam\s+class\s*\{/);
   });
 
-  it('SYSTEM_PROMPT forbids styling skinparams to avoid the yellow warning banner', () => {
-    expect(SYSTEM_PROMPT).toMatch(/CSS style/);
-    expect(SYSTEM_PROMPT).toMatch(/Please use CSS style/);
-    expect(SYSTEM_PROMPT).toMatch(/MUST NOT emit any `skinparam/);
+  it('SYSTEM_PROMPT explicitly forbids `skinparam style strictuml`', () => {
+    // strictuml is the primary culprit for missing stick figures / ellipses reported by users.
+    expect(SYSTEM_PROMPT).toMatch(/strictuml/);
+    expect(SYSTEM_PROMPT).toMatch(/stick figures/);
   });
 });
 

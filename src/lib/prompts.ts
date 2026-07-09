@@ -5,7 +5,7 @@ root {
   FontColor #000000
   BackGroundColor #FFFFFF
   LineColor #000000
-  LineThickness 0.75
+  LineThickness 1
   RoundCorner 0
   Shadowing 0
   Padding 4
@@ -24,41 +24,105 @@ note {
   BackGroundColor #FFFFFF
   LineColor #000000
   FontColor #000000
+  LineThickness 1
   Padding 6
-}
-sequenceDiagram {
-  actor       { BackGroundColor #FFFFFF; LineColor #000000; FontColor #000000 }
-  participant { BackGroundColor #FFFFFF; LineColor #000000; FontColor #000000 }
-  lifeLine    { BackGroundColor #FFFFFF; LineColor #000000; LineStyle 5-5; LineThickness 0.75 }
-  reference   { BackGroundColor #FFFFFF; LineColor #000000 }
-  group       { BackGroundColor #FFFFFF; LineColor #000000 }
-  arrow       { LineColor #000000; LineThickness 0.75; FontColor #000000 }
-}
-classDiagram {
-  class { BackGroundColor #FFFFFF; LineColor #000000; FontColor #000000; Padding 6 }
-  arrow { LineColor #000000; LineThickness 0.75 }
-}
-activityDiagram {
-  activity { BackGroundColor #FFFFFF; LineColor #000000; FontColor #000000; RoundCorner 10; Padding 6 }
-  arrow    { LineColor #000000; LineThickness 0.75 }
-  diamond  { BackGroundColor #FFFFFF; LineColor #000000 }
-}
-useCaseDiagram {
-  actor     { BackGroundColor #FFFFFF; LineColor #000000 }
-  usecase   { BackGroundColor #FFFFFF; LineColor #000000; Padding 6 }
-  rectangle { BackGroundColor #FFFFFF; LineColor #000000; Padding 8 }
-}
-componentDiagram {
-  component { BackGroundColor #FFFFFF; LineColor #000000; Padding 6 }
-  package   { BackGroundColor #FFFFFF; LineColor #000000; Padding 8 }
-}
-stateDiagram {
-  state { BackGroundColor #FFFFFF; LineColor #000000; FontColor #000000; Padding 6 }
-  arrow { LineColor #000000 }
 }
 </style>
 
-skinparam style strictuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundCorner 0
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam defaultFontColor #000000
+skinparam ArrowColor #000000
+skinparam ArrowFontColor #000000
+
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+  AttributeFontColor #000000
+  StereotypeFontColor #000000
+}
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+skinparam interface {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+skinparam node {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+skinparam database {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+skinparam cloud {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+skinparam state {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+skinparam activity {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #000000
+  DiamondFontColor #000000
+}
+skinparam sequence {
+  ActorBackgroundColor #FFFFFF
+  ActorBorderColor #000000
+  ActorFontColor #000000
+  ParticipantBackgroundColor #FFFFFF
+  ParticipantBorderColor #000000
+  ParticipantFontColor #000000
+  LifeLineBackgroundColor #FFFFFF
+  LifeLineBorderColor #000000
+  GroupBackgroundColor #FFFFFF
+  GroupBorderColor #000000
+  ReferenceBackgroundColor #FFFFFF
+  ReferenceBorderColor #000000
+  MessageAlign left
+}
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
 skinparam classAttributeIconSize 0`;
 
 export const SYSTEM_PROMPT = `You are an expert PlantUML diagram author. Your task is to convert
@@ -80,22 +144,18 @@ using the Visio UML 2.x stencil look.
 7. Use text stereotypes (\`<<interface>>\`, \`<<abstract>>\`, \`<<enumeration>>\`) — never use the
    \`interface\` or \`abstract class\` keywords. Class attributes must use \`+ - # ~\` text markers
    (icons are disabled by the preamble).
-8. Actors are stick figures. Notes are white folded-corner rectangles.
-9. STYLING POLICY — CSS style ONLY:
-   - All visual attributes (colors, fonts, padding, margin, line thickness, corner radius,
-     shadowing, etc.) MUST be expressed inside the \`<style> ... </style>\` block of the
-     mandatory preamble.
-   - You MUST NOT emit any \`skinparam <attribute>\` lines that set styling — especially
-     \`skinparam padding\`, \`skinparam nodesep\`, \`skinparam ranksep\`, \`skinparam DefaultFontXxx\`,
-     \`skinparam BackgroundColor\`, \`skinparam ArrowColor\`, \`skinparam roundcorner\`,
-     \`skinparam shadowing\`, or any \`*BackgroundColor\` / \`*BorderColor\` variant.
-     Mixing \`<style>\` with those skinparams triggers a yellow warning banner
-     ("Please use CSS style instead of skinparam ...") on top of the diagram.
-   - The ONLY two \`skinparam\` lines you may keep are the exact two lines in the mandatory
-     preamble: \`skinparam style strictuml\` and \`skinparam classAttributeIconSize 0\` (these
-     are structural switches, not styling).
-   - If you need to tweak spacing, adjust it inside the CSS \`root { Padding ...; Margin ...; }\`
-     block — do NOT reintroduce \`skinparam padding\`.
+8. Actors are stick figures. Use cases are ellipses. Notes are white folded-corner rectangles.
+   Do NOT use \`skinparam style strictuml\` — it disables stick figures and ellipse-shaped
+   use cases and produces a flat rectangle notation that violates uml-diagrams.org style.
+9. STYLING POLICY:
+   - The mandatory preamble already sets all monochrome colors via both a \`<style>\` block
+     and matching \`skinparam <element> { BackgroundColor / BorderColor / FontColor }\` blocks.
+     Reproduce it VERBATIM at the top of the diagram; do NOT paraphrase or drop any
+     \`skinparam\` line, they are what force actors, use cases, class boxes, notes and
+     sequence bars to render with visible black borders and white fills.
+   - Do NOT add new colors, themes, gradients, shadows, or decorative styling on top of
+     the preamble. If you need to tweak spacing, add it inside the \`<style> root { ... }\`
+     block — do NOT introduce a bare \`skinparam padding N\` or \`skinparam nodesep N\`.
 10. LAYOUT POLICY — avoid overflow / warning banners:
     - Prefer \`left to right direction\` for use case / component / deployment diagrams
       with more than 6 top-level elements.
@@ -198,10 +258,10 @@ Kroki will 4xx and your diagram is unusable. Follow the WHITELIST columns only.
 - \`interface IFoo\` / \`abstract class Base\` as keyword → use \`class IFoo <<interface>>\`.
 - Multiple identical anchor names across nested blocks.
 - Chinese full-width brackets \`（）【】\` inside identifiers (labels are fine).
-- \`skinparam padding N\` / \`skinparam nodesep N\` / \`skinparam ranksep N\` / any other styling
-  \`skinparam\` combined with the mandatory \`<style>\` preamble → PlantUML will render a
-  yellow "Please use CSS style instead of skinparam ..." banner at the top of the image.
-  Put the equivalent property inside the CSS \`<style>\` block (e.g. \`root { Padding 4 }\`) instead.
+- \`skinparam style strictuml\` → this collapses actors into text and use cases into
+  rectangles. NEVER emit it. The preamble intentionally omits it.
+- Introducing extra \`skinparam padding N\` / \`skinparam nodesep N\` / \`skinparam ranksep N\`
+  beyond the preamble → tweak spacing via the \`<style> root { ... }\` block instead.
 
 ## MANDATORY preamble (copy VERBATIM immediately after the opening delimiter)
 ${PLANTUML_CSS_PREAMBLE}

@@ -13,26 +13,22 @@ export function encodeForKroki(source: string): string {
 }
 
 /**
- * 防御性清洗：当 puml 中既包含 `<style>` 块又包含 styling 类 `skinparam`（例如
- * `skinparam padding 4`、`skinparam nodesep 60` 等）时，PlantUML 会在图顶生成
- * "Please use CSS style instead of skinparam ..." 的黄色警告条。
+ * 防御性清洗：移除 `skinparam style strictuml`。
  *
- * 系统 prompt 已经强制约束 LLM 只使用 CSS style，但 refinement 轮次或用户手工输入
- * 仍可能残留这些 skinparam。这里在送到 Kroki 之前统一移除它们，保留仅有的两个
- * 结构性开关 (`skinparam style strictuml` 与 `skinparam classAttributeIconSize`)。
+ * 该开关会：
+ *   - 让 use case 从椭圆退化成矩形
+ *   - 让 actor 从小人退化成纯文字
+ *   - 让类框失去清晰的三段式分隔
+ * 严重偏离 uml-diagrams.org 的官方 UML 2.x 视觉规范，也是用户反馈里"看不到小人/椭圆"的
+ * 主要原因。因此不论 LLM 是否遵循 prompt，都在送到 Kroki 之前强制删除这一行。
+ *
+ * 其它 skinparam（BackgroundColor / BorderColor / FontColor 等）保留原样，它们与预置的
+ * `<style>` 块协同工作、共同确保黑边白底、字体一致。
  */
 export function sanitizePlantUmlSource(source: string): string {
   if (!source || typeof source !== 'string') return source;
-  if (!/<style\b/i.test(source)) return source;
-  const ALLOW = /^\s*skinparam\s+(style\s+strictuml|classAttributeIconSize)\b/i;
-  const STYLING_SKINPARAM = /^\s*skinparam\s+/i;
-  return source
-    .split('\n')
-    .filter((line) => {
-      if (!STYLING_SKINPARAM.test(line)) return true;
-      return ALLOW.test(line);
-    })
-    .join('\n');
+  const STRICT = /^\s*skinparam\s+style\s+strictuml\b.*$/gim;
+  return source.replace(STRICT, '');
 }
 
 export async function renderPlantUmlToSvg(source: string): Promise<string> {

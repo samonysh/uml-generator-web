@@ -30,12 +30,55 @@ interface GenerateRequest {
   autoLintFix?: boolean;
   /** Max number of extra LLM turns spent on syntax fixing. Default 2, hard cap 3. */
   maxRefinements?: number;
+  /**
+   * 透明模式：为 true 时，服务端会额外返回每一次 LLM 调用的完整轨迹（trace）
+   * 包括：入参 messages、耗时、模型输出的 raw 文本、reasoning（若模型返回）、
+   * Kroki 校验结果等。用于前端「模型轨迹」页面做过程分析。
+   */
+  transparent?: boolean;
 }
 
 interface RefinementAttempt {
   turn: number;
   krokiStatus: number;
   krokiErrorHead: string;
+}
+
+/** 单次 LLM 调用的完整轨迹条目。 */
+interface TraceStep {
+  /** 步骤类型：初始生成 / 语法修复；kroki 校验。 */
+  step:
+    | 'llm_initial'
+    | 'llm_refinement'
+    | 'kroki_check'
+    | 'kroki_recheck';
+  /** 第几步（从 1 开始）。 */
+  index: number;
+  /** ISO 时间戳。 */
+  startedAt: string;
+  finishedAt: string;
+  /** 毫秒。 */
+  durationMs: number;
+  /** LLM 调用时的入参 messages（system + user）。 */
+  messages?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+  /** 使用的模型名称。 */
+  model?: string;
+  /** LLM 返回的原始文本（未经 JSON 提取）。 */
+  raw?: string;
+  /** 如果模型返回了 reasoning / thinking 字段，会保留在这里。 */
+  reasoning?: string;
+  /** finish_reason，用于诊断 truncate。 */
+  finishReason?: string;
+  /** usage 字段（tokens）。 */
+  usage?: Record<string, unknown>;
+  /** Kroki 校验结果。 */
+  kroki?: {
+    ok: boolean;
+    status: number;
+    errorHead?: string;
+  };
+  /** 出错信息（LLM 调用失败等）。 */
+  error?: string;
 }
 
 interface GenerateResponse {
@@ -52,6 +95,8 @@ interface GenerateResponse {
   /** Present when Kroki returned a valid SVG during the lint-fix loop — lets callers
    *  skip a second /api/render call. `undefined` when autoLintFix is disabled. */
   lightSvg?: string;
+  /** 透明模式下返回：本轮所有 LLM/Kroki 步骤的完整轨迹。 */
+  trace?: TraceStep[];
 }
 
 interface ParsedLlmOutput {
@@ -110,6 +155,7 @@ export async function POST(req: NextRequest) {
 
   const autoLintFix = body.autoLintFix !== false;
   const maxRefinements = Math.max(0, Math.min(3, body.maxRefinements ?? 2));
+  const transparent = body.transparent === true;
 
   const client = new OpenAI({
     apiKey: credentials.token,
@@ -121,37 +167,91 @@ export async function POST(req: NextRequest) {
       ? buildRefinementUserPrompt(requirement, previousPuml, previousTitle)
       : buildInitialUserPrompt(requirement);
 
-  // Reusable single-shot LLM call helper.
+  // 透明模式的轨迹收集器
+  const trace: TraceStep[] = [];
+  let stepIndex = 0;
+
+  // Reusable single-shot LLM call helper. 现在会把详细信息写入 trace（若开启）。
   const callLlm = async (
     userPrompt: string,
-  ): Promise<{ raw: string } | { error: string; status: number }> => {
+    kind: 'llm_initial' | 'llm_refinement',
+  ): Promise<{ raw: string; step: TraceStep } | { error: string; status: number; step: TraceStep }> => {
+    stepIndex += 1;
+    const startedAt = new Date();
+    const messages = [
+      { role: 'system' as const, content: SYSTEM_PROMPT },
+      { role: 'user' as const, content: userPrompt },
+    ];
     try {
       const completion = await client.chat.completions.create({
         model: credentials.modelName,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: userPrompt },
-        ],
+        messages,
         temperature: 0.2,
       });
-      const raw = completion.choices?.[0]?.message?.content ?? '';
-      if (!raw) return { error: 'LLM returned empty content', status: 502 };
-      return { raw };
+      const finishedAt = new Date();
+      const choice = completion.choices?.[0];
+      const raw = choice?.message?.content ?? '';
+      // 部分推理型模型（如 doubao/deepseek-r1 系列）会通过非标准字段返回思维链
+      // 这里以 best-effort 方式抓取：reasoning_content / reasoning。
+      const msgAny = choice?.message as unknown as Record<string, unknown> | undefined;
+      const reasoning =
+        (msgAny?.['reasoning_content'] as string | undefined) ??
+        (msgAny?.['reasoning'] as string | undefined);
+      const step: TraceStep = {
+        step: kind,
+        index: stepIndex,
+        startedAt: startedAt.toISOString(),
+        finishedAt: finishedAt.toISOString(),
+        durationMs: finishedAt.getTime() - startedAt.getTime(),
+        model: credentials.modelName,
+        raw,
+        finishReason: choice?.finish_reason,
+        usage: completion.usage as unknown as Record<string, unknown> | undefined,
+        ...(reasoning ? { reasoning } : {}),
+        ...(transparent ? { messages } : {}),
+      };
+      if (!raw) {
+        return {
+          error: 'LLM returned empty content',
+          status: 502,
+          step: { ...step, error: 'LLM returned empty content' },
+        };
+      }
+      return { raw, step };
     } catch (err: unknown) {
+      const finishedAt = new Date();
       const msg = err instanceof Error ? err.message : String(err);
-      return { error: `LLM call failed: ${msg}`, status: 502 };
+      const step: TraceStep = {
+        step: kind,
+        index: stepIndex,
+        startedAt: startedAt.toISOString(),
+        finishedAt: finishedAt.toISOString(),
+        durationMs: finishedAt.getTime() - startedAt.getTime(),
+        model: credentials.modelName,
+        ...(transparent ? { messages } : {}),
+        error: `LLM call failed: ${msg}`,
+      };
+      return { error: `LLM call failed: ${msg}`, status: 502, step };
     }
   };
 
-  const firstCall = await callLlm(initialUserPrompt);
+  const firstCall = await callLlm(initialUserPrompt, 'llm_initial');
+  trace.push(firstCall.step);
   if ('error' in firstCall) {
-    return NextResponse.json({ error: firstCall.error }, { status: firstCall.status });
+    return NextResponse.json(
+      { error: firstCall.error, ...(transparent ? { trace } : {}) },
+      { status: firstCall.status },
+    );
   }
 
   const firstParsed = parseLlmJson(firstCall.raw);
   if ('error' in firstParsed) {
     return NextResponse.json(
-      { error: firstParsed.error, raw: firstCall.raw },
+      {
+        error: firstParsed.error,
+        raw: firstCall.raw,
+        ...(transparent ? { trace } : {}),
+      },
       { status: 502 },
     );
   }
@@ -161,6 +261,7 @@ export async function POST(req: NextRequest) {
     const response: GenerateResponse = {
       ...firstParsed,
       raw: firstCall.raw,
+      ...(transparent ? { trace } : {}),
     };
     return NextResponse.json(response);
   }
@@ -171,12 +272,27 @@ export async function POST(req: NextRequest) {
   let currentRaw: string = firstCall.raw;
   let lightSvg: string | undefined;
 
+  const krokiStart = new Date();
   const initialCheck = await tryRenderPlantUml(currentParsed.puml);
+  const krokiEnd = new Date();
+  stepIndex += 1;
+  trace.push({
+    step: 'kroki_check',
+    index: stepIndex,
+    startedAt: krokiStart.toISOString(),
+    finishedAt: krokiEnd.toISOString(),
+    durationMs: krokiEnd.getTime() - krokiStart.getTime(),
+    kroki: initialCheck.ok
+      ? { ok: true, status: 200 }
+      : {
+          ok: false,
+          status: initialCheck.status,
+          errorHead: initialCheck.error.slice(0, 400),
+        },
+  });
   if (initialCheck.ok) {
     lightSvg = initialCheck.svg;
   } else {
-    // We only trigger a refinement loop on 4xx-style Kroki errors, not on network 5xx —
-    // the frontend can still retry those manually via /api/render.
     let lastCheck: typeof initialCheck = initialCheck;
     for (let turn = 1; turn <= maxRefinements; turn++) {
       const fixPrompt = buildSyntaxFixUserPrompt(
@@ -184,15 +300,14 @@ export async function POST(req: NextRequest) {
         currentParsed.puml,
         lastCheck.error,
       );
-      const nextCall = await callLlm(fixPrompt);
+      const nextCall = await callLlm(fixPrompt, 'llm_refinement');
+      trace.push(nextCall.step);
       refinements.push({
         turn,
         krokiStatus: lastCheck.status,
         krokiErrorHead: lastCheck.error.slice(0, 200),
       });
       if ('error' in nextCall) {
-        // Give up on the loop, but still return the last valid parsed output so the
-        // caller has SOMETHING to display.
         break;
       }
       const nextParsed = parseLlmJson(nextCall.raw);
@@ -202,7 +317,24 @@ export async function POST(req: NextRequest) {
       currentParsed = nextParsed;
       currentRaw = nextCall.raw;
 
+      const rcStart = new Date();
       const check = await tryRenderPlantUml(currentParsed.puml);
+      const rcEnd = new Date();
+      stepIndex += 1;
+      trace.push({
+        step: 'kroki_recheck',
+        index: stepIndex,
+        startedAt: rcStart.toISOString(),
+        finishedAt: rcEnd.toISOString(),
+        durationMs: rcEnd.getTime() - rcStart.getTime(),
+        kroki: check.ok
+          ? { ok: true, status: 200 }
+          : {
+              ok: false,
+              status: check.status,
+              errorHead: check.error.slice(0, 400),
+            },
+      });
       if (check.ok) {
         lightSvg = check.svg;
         break;
@@ -216,6 +348,7 @@ export async function POST(req: NextRequest) {
     raw: currentRaw,
     ...(refinements.length > 0 ? { refinements } : {}),
     ...(lightSvg !== undefined ? { lightSvg } : {}),
+    ...(transparent ? { trace } : {}),
   };
   return NextResponse.json(response);
 }

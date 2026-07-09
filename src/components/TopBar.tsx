@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { loadTransparentMode, saveTransparentMode } from '@/lib/transparentMode';
 
 type Theme = 'light' | 'dark';
 
@@ -19,11 +20,13 @@ export function TopBar() {
   const menuWrapRef = useRef<HTMLDivElement>(null);
 
   const [theme, setTheme] = useState<Theme>('light');
+  const [transparent, setTransparent] = useState<boolean>(false);
   // 最右侧菜单是否展开
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     setTheme(readInitialTheme());
+    setTransparent(loadTransparentMode());
   }, []);
 
   // 点击外部或按 Esc 关闭菜单
@@ -93,6 +96,14 @@ export function TopBar() {
     });
   }, []);
 
+  const toggleTransparent = useCallback(() => {
+    setTransparent((prev) => {
+      const next = !prev;
+      saveTransparentMode(next);
+      return next;
+    });
+  }, []);
+
   return (
     <div className="topbar">
       <div className="brand">📐 UML Generator</div>
@@ -106,6 +117,12 @@ export function TopBar() {
           生成器
         </Link>
         <Link
+          href="/trajectory"
+          className={`nav-link ${isActive('/trajectory')}`}
+        >
+          模型轨迹
+        </Link>
+        <Link
           href="/settings"
           className={`nav-link ${isActive('/settings')}`}
         >
@@ -117,6 +134,27 @@ export function TopBar() {
       </nav>
 
       <div className="spacer" />
+
+      {transparent && (
+        <span
+          className="transparent-badge"
+          role="button"
+          tabIndex={0}
+          aria-label="透明模式说明"
+        >
+          <span className="transparent-badge-dot" aria-hidden />
+          透明模式
+          <span className="transparent-badge-tip" role="tooltip">
+            <b>透明模式已开启</b>
+            <br />
+            系统会完整记录本轮对话中 LLM 的 <em>调用入参</em>、<em>思考过程 (reasoning)</em>、
+            <em>模型原始输出</em>、<em>token 用量</em> 以及 <em>Kroki 校验结果</em>，
+            用于轨迹分析与问题排查。导出的日志文件可在「模型轨迹」页面回放。
+            <br />
+            关闭后仅保留最终生成结果（与旧版本行为一致）。
+          </span>
+        </span>
+      )}
 
       <input
         ref={fileInputRef}
@@ -159,6 +197,20 @@ export function TopBar() {
             >
               <span className="menu-item-icon" aria-hidden>↥</span>
               <span className="menu-item-label">导入项目</span>
+            </button>
+            <button
+              type="button"
+              className="menu-item"
+              role="menuitem"
+              onClick={toggleTransparent}
+              aria-label={transparent ? '关闭透明模式' : '开启透明模式'}
+            >
+              <span className="menu-item-icon" aria-hidden>
+                {transparent ? '◉' : '◎'}
+              </span>
+              <span className="menu-item-label">
+                {transparent ? '关闭透明模式' : '开启透明模式'}
+              </span>
             </button>
             <button
               type="button"

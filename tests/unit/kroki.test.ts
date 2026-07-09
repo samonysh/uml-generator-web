@@ -69,7 +69,7 @@ describe('kroki - toDarkSvg (pure transform)', () => {
 });
 
 describe('kroki - sanitizePlantUmlSource', () => {
-  it('strips styling skinparams when a <style> block is present', () => {
+  it('strips `skinparam style strictuml` (which disables stick figures/ellipses)', () => {
     const src = [
       '@startuml',
       '<style>',
@@ -84,15 +84,18 @@ describe('kroki - sanitizePlantUmlSource', () => {
       '@enduml',
     ].join('\n');
     const out = sanitizePlantUmlSource(src);
-    expect(out).not.toMatch(/skinparam\s+padding/);
-    expect(out).not.toMatch(/skinparam\s+nodesep/);
-    expect(out).not.toMatch(/skinparam\s+ranksep/);
-    expect(out).toMatch(/skinparam\s+style\s+strictuml/);
+    // strictuml MUST be removed
+    expect(out).not.toMatch(/skinparam\s+style\s+strictuml/);
+    // other skinparams (including the monochrome BackgroundColor/BorderColor/FontColor blocks
+    // in the preamble) MUST be preserved so actor/use-case/class shapes still get styled.
+    expect(out).toMatch(/skinparam\s+padding/);
+    expect(out).toMatch(/skinparam\s+nodesep/);
+    expect(out).toMatch(/skinparam\s+ranksep/);
     expect(out).toMatch(/skinparam\s+classAttributeIconSize/);
     expect(out).toContain('title Demo');
   });
 
-  it('is a no-op when no <style> block exists', () => {
+  it('preserves source when no strictuml line is present', () => {
     const src = '@startuml\nskinparam padding 4\ntitle X\n@enduml';
     expect(sanitizePlantUmlSource(src)).toBe(src);
   });
