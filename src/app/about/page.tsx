@@ -131,7 +131,7 @@ export default function AboutPage() {
         <ul>
           <li>Next.js 16（App Router）+ React 19 + TypeScript</li>
           <li>OpenAI SDK 兼容协议（chat/completions）</li>
-          <li>Kroki（PlantUML -> SVG 渲染）</li>
+          <li>Kroki（PlantUML → SVG 渲染）</li>
           <li>Vitest（单元 / 集成测试）</li>
           <li>Vercel Serverless 部署适配（<code>maxDuration</code> / <code>runtime = &apos;nodejs&apos;</code>）</li>
         </ul>
