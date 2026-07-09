@@ -4,7 +4,7 @@ export default function AboutPage() {
       <div className="card">
         <h2 style={{ marginTop: 0 }}>About</h2>
         <p>
-          <b>UML Generator Web</b> 是一个基于 Next.js 14 + TypeScript 的轻量后端应用，将自然语言需求转换为
+          <b>UML Generator Web</b> 是一个基于 Next.js 16（App Router）+ React 19 + TypeScript 的轻量后端应用，将自然语言需求转换为
           uml-diagrams.org 参考风格的 PlantUML 图，并通过 Kroki 渲染为 SVG。项目开源在{' '}
           <a href="https://github.com/samonysh/uml-generator-web" target="_blank" rel="noreferrer">
             github.com/samonysh/uml-generator-web
@@ -129,16 +129,19 @@ export default function AboutPage() {
 
         <h3>技术栈</h3>
         <ul>
-          <li>Next.js 14（App Router）+ TypeScript</li>
+          <li>Next.js 16（App Router）+ React 19 + TypeScript</li>
           <li>OpenAI SDK 兼容协议（chat/completions）</li>
-          <li>Kroki（PlantUML → SVG 渲染）</li>
+          <li>Kroki（PlantUML -> SVG 渲染）</li>
+          <li>Vitest（单元 / 集成测试）</li>
           <li>Vercel Serverless 部署适配（<code>maxDuration</code> / <code>runtime = &apos;nodejs&apos;</code>）</li>
         </ul>
 
         <h3>最新更新</h3>
         <ul>
+          <li>发布流水线自动化：新增 <code>scripts/release.py</code>，通过环境变量统一编排预检 / 质量门槛 / 打包 / git push / GitHub Release。</li>
+          <li>透明模式与模型轨迹页：新增透明模式开关与只读的模型轨迹回放页，支持完整记录并回放 LLM 调用链路。</li>
+          <li>项目导入 / 导出：顶栏菜单支持导入历史 <code>log.json</code> 继续迭代。</li>
           <li>深色模式与响应式顶栏：新增 light / dark 主题切换（自动读取系统偏好），顶栏在窄屏下自动折叠。</li>
-          <li>模型设置页优化：改进凭据输入、导入 / 导出体验及明暗主题下的视觉一致性。</li>
           <li>页面展示改进：统一卡片、按钮、代码块在两种主题下的对比度与间距。</li>
           <li>
             导航栏按钮重设计：重排顶栏操作区，「新建项目」通过 URL 参数触发生成器页面 state reset，在 Vercel

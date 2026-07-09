@@ -10,3 +10,7 @@ tests
 vitest.config.ts
 tsconfig.test.json
 coverage
+scripts
+release-artifacts
+*.tar.gz
+*.tgz

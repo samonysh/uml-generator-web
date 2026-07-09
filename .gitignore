@@ -4,6 +4,11 @@ out/
 .env*
 !.env.example
 !.env.test.example
+!.env.release.example
 coverage/
 *.log
 .DS_Store
+tsconfig.tsbuildinfo
+release-artifacts/
+*.tgz
+*.tar.gz

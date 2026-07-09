@@ -11,7 +11,9 @@
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "release": "python scripts/release.py",
+    "release:dry": "python scripts/release.py --dry-run"
   },
   "engines": {
     "node": ">=20.9.0"
