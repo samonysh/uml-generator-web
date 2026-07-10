@@ -100,6 +100,92 @@ describe('kroki - sanitizePlantUmlSource', () => {
     expect(sanitizePlantUmlSource(src)).toBe(src);
   });
 
+  it('injects `hide circle` for class diagrams that use <<stereotype>> but forgot it', () => {
+    // Reproduces the scenario from the "迭代器模式类图" trajectory: the LLM emits a class
+    // diagram with `class X <<interface>>` but no `hide circle`, which makes Kroki render
+    // the Ⓒ/Ⓘ badge on every class box. The sanitizer must patch that on the fly so the
+    // downstream SVG matches uml-diagrams.org text-only stereotypes.
+    const src = [
+      '@startuml',
+      'title Iterator Pattern',
+      'class Iterator <<interface>> {',
+      '  +first(): void',
+      '}',
+      'class ConcreteIterator {',
+      '  +first(): void',
+      '}',
+      'ConcreteIterator ..|> Iterator',
+      '@enduml',
+    ].join('\n');
+    const out = sanitizePlantUmlSource(src);
+    expect(out).toMatch(/^\s*hide\s+circle\b/m);
+    // Must be placed right after @startuml so subsequent skinparam / class blocks see it.
+    const lines = out.split('\n');
+    const startumlIdx = lines.findIndex((l) => /^@startuml\b/.test(l));
+    const hideIdx = lines.findIndex((l) => /^hide\s+circle\b/.test(l));
+    expect(hideIdx).toBeGreaterThan(startumlIdx);
+    expect(hideIdx).toBeLessThan(startumlIdx + 3);
+    // Everything else must be preserved verbatim.
+    expect(out).toContain('title Iterator Pattern');
+    expect(out).toContain('class Iterator <<interface>>');
+    expect(out).toContain('ConcreteIterator ..|> Iterator');
+  });
+
+  it('does NOT inject a duplicate `hide circle` when one already exists', () => {
+    const src = [
+      '@startuml',
+      'hide circle',
+      'class Foo <<interface>> {',
+      '  +bar(): void',
+      '}',
+      '@enduml',
+    ].join('\n');
+    const out = sanitizePlantUmlSource(src);
+    const matches = out.match(/^\s*hide\s+circle\b/gim) ?? [];
+    expect(matches).toHaveLength(1);
+  });
+
+  it('also respects the `hide class circle` alias so it is not duplicated', () => {
+    const src = [
+      '@startuml',
+      'hide class circle',
+      'class Foo <<interface>> { +bar(): void }',
+      '@enduml',
+    ].join('\n');
+    const out = sanitizePlantUmlSource(src);
+    // Should NOT add another `hide circle`, since `hide class circle` is the same thing.
+    const matches = out.match(/^\s*hide\s+(?:class\s+)?circle\b/gim) ?? [];
+    expect(matches).toHaveLength(1);
+    expect(out).toContain('hide class circle');
+  });
+
+  it('respects an explicit `show circle` opt-out — does not silently override user intent', () => {
+    const src = [
+      '@startuml',
+      'show circle',
+      'class Foo <<interface>> { +bar(): void }',
+      '@enduml',
+    ].join('\n');
+    const out = sanitizePlantUmlSource(src);
+    expect(out).not.toMatch(/^\s*hide\s+circle\b/m);
+    expect(out).toContain('show circle');
+  });
+
+  it('leaves non-class diagrams alone (sequence / usecase / activity / etc.)', () => {
+    const src = [
+      '@startuml',
+      'title Login',
+      'actor User',
+      'participant App',
+      'User -> App : login()',
+      '@enduml',
+    ].join('\n');
+    const out = sanitizePlantUmlSource(src);
+    // No `class ... <<...>>` → no reason to touch the source.
+    expect(out).not.toMatch(/^\s*hide\s+circle\b/m);
+    expect(out).toBe(src);
+  });
+
   it('is a no-op for empty / non-string input', () => {
     // @ts-expect-error - explicitly testing runtime guard
     expect(sanitizePlantUmlSource(null)).toBeNull();

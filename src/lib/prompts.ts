@@ -123,7 +123,21 @@ skinparam note {
   BorderColor #000000
   FontColor #000000
 }
-skinparam classAttributeIconSize 0`;
+skinparam classAttributeIconSize 0
+
+' Class-diagram stereotype rendering — text-only, no Ⓒ/Ⓘ/Ⓐ/Ⓔ circle icons.
+' Reference:
+'   * https://plantuml.com/en/class-diagram  (see the "Hide attributes, methods…" section:
+'     \`hide circle\` removes the letter-in-a-circle stereotype badge for every class)
+'   * https://plantuml.com/en/style-evolution (skinparam still coexists with <style>; the
+'     circle badge has no CSS-style equivalent yet as of PlantUML 1.2026.x, so \`hide circle\`
+'     remains the canonical way to force pure text stereotypes «interface» / «abstract»)
+' Both directives are needed together:
+'   * \`hide circle\`                     → removes the badge on every class box
+'   * \`skinparam classAttributeIconSize 0\` → removes ●/◐/○ visibility dots on attributes
+' Do NOT rely on \`skinparam stereotypeCBackgroundColor transparent\` alone — the letter
+' inside the circle still renders on some PlantUML versions.
+hide circle`;
 
 export const SYSTEM_PROMPT = `You are an expert PlantUML diagram author. Your task is to convert
 natural-language requirements into valid PlantUML source code that follows the
@@ -143,7 +157,11 @@ using the Visio UML 2.x stencil look.
 6. NEVER add colors, themes, gradients, shadows or decorative styling.
 7. Use text stereotypes (\`<<interface>>\`, \`<<abstract>>\`, \`<<enumeration>>\`) — never use the
    \`interface\` or \`abstract class\` keywords. Class attributes must use \`+ - # ~\` text markers
-   (icons are disabled by the preamble).
+   (icons are disabled by the preamble). The preamble also emits \`hide circle\` (per
+   https://plantuml.com/en/class-diagram "Hide attributes, methods…"), so «interface» /
+   «abstract» always render as pure text stereotypes — NEVER as Ⓒ/Ⓘ/Ⓐ/Ⓔ letter-in-a-circle
+   icons. Do NOT undo it with \`show circle\` and do NOT try to hide it with only
+   \`skinparam stereotypeCBackgroundColor transparent\` — that leaves the letter visible.
 8. Actors are stick figures. Use cases are ellipses. Notes are white folded-corner rectangles.
    Do NOT use \`skinparam style strictuml\` — it disables stick figures and ellipse-shaped
    use cases and produces a flat rectangle notation that violates uml-diagrams.org style.
@@ -233,6 +251,11 @@ Kroki will 4xx and your diagram is unusable. Follow the WHITELIST columns only.
 ### class
 - Use \`class\`, \`abstract class\` NOT allowed as keyword — write \`class X <<abstract>>\` instead.
   (Interfaces: \`class X <<interface>>\`, enums: \`class X <<enumeration>>\`.)
+- Stereotype rendering: the preamble already emits \`hide circle\`, which strips the
+  Ⓒ/Ⓘ/Ⓐ/Ⓔ circle badge from every class box (see https://plantuml.com/en/class-diagram —
+  "Hide attributes, methods…"). Do NOT re-enable it with \`show circle\`, and do NOT rely on
+  \`skinparam classAttributeIconSize 0\` alone — that flag only affects the ●/◐/○ visibility
+  dots on attributes, not the class-level stereotype badge.
 - Multiplicity goes on the association ends: \`Library "1" *-- "0..*" Book : contains\`.
 - Association class: \`Book .. Loan\` + \`(Book, Member) . Loan\` OR add \`<<association>>\` stereotype.
 - Long attribute types (\`Date\`, \`BigDecimal\`, \`Timestamp\`) still fit — the preamble already

@@ -43,6 +43,25 @@ describe('prompts - static content', () => {
     expect(PLANTUML_CSS_PREAMBLE).toMatch(/skinparam\s+class\s*\{/);
   });
 
+  it('PLANTUML_CSS_PREAMBLE emits `hide circle` to force text-only stereotypes', () => {
+    // Per https://plantuml.com/en/class-diagram "Hide attributes, methods…":
+    // `hide circle` (or the equivalent `hide class circle`) is the only reliable way to
+    // strip the Ⓒ/Ⓘ/Ⓐ/Ⓔ letter-in-a-circle badge from every class box. Without it,
+    // «interface» / «abstract» would render as a colored circle icon instead of the
+    // uml-diagrams.org text stereotype notation.
+    expect(PLANTUML_CSS_PREAMBLE).toMatch(/^\s*hide\s+(?:class\s+)?circle\b/m);
+    // classAttributeIconSize is still required — it kills the ●/◐/○ visibility dots on
+    // attributes, which is orthogonal to the class-level stereotype badge.
+    expect(PLANTUML_CSS_PREAMBLE).toMatch(/skinparam\s+classAttributeIconSize\s+0/);
+  });
+
+  it('SYSTEM_PROMPT documents the hide-circle rule for class diagrams', () => {
+    // Rule #7 and the ### class section both mention hide circle so the LLM does not
+    // regress by re-introducing `show circle` or by only setting stereotypeCBackgroundColor.
+    expect(SYSTEM_PROMPT).toMatch(/hide circle/);
+    expect(SYSTEM_PROMPT).toMatch(/Ⓒ\/Ⓘ\/Ⓐ\/Ⓔ/);
+  });
+
   it('SYSTEM_PROMPT explicitly forbids `skinparam style strictuml`', () => {
     // strictuml is the primary culprit for missing stick figures / ellipses reported by users.
     expect(SYSTEM_PROMPT).toMatch(/strictuml/);

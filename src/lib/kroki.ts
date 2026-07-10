@@ -13,22 +13,52 @@ export function encodeForKroki(source: string): string {
 }
 
 /**
- * 防御性清洗：移除 `skinparam style strictuml`。
+ * 防御性清洗：
  *
- * 该开关会：
- *   - 让 use case 从椭圆退化成矩形
- *   - 让 actor 从小人退化成纯文字
- *   - 让类框失去清晰的三段式分隔
- * 严重偏离 uml-diagrams.org 的官方 UML 2.x 视觉规范，也是用户反馈里"看不到小人/椭圆"的
- * 主要原因。因此不论 LLM 是否遵循 prompt，都在送到 Kroki 之前强制删除这一行。
+ * 1. 移除 `skinparam style strictuml`。
+ *    该开关会：
+ *      - 让 use case 从椭圆退化成矩形
+ *      - 让 actor 从小人退化成纯文字
+ *      - 让类框失去清晰的三段式分隔
+ *    严重偏离 uml-diagrams.org 的官方 UML 2.x 视觉规范，也是用户反馈里"看不到小人/椭圆"的
+ *    主要原因。因此不论 LLM 是否遵循 prompt，都在送到 Kroki 之前强制删除这一行。
+ *
+ * 2. 类图 stereotype 圆圈图标去除：如果源码里出现了 `class ... <<xxx>>` 但缺少
+ *    `hide circle` 指令，就在 `@startuml` 之后自动补上。
+ *    背景：PlantUML 默认会在每个类框左上角画一个带字母（Ⓒ/Ⓘ/Ⓐ/Ⓔ）的小圆圈，与
+ *    uml-diagrams.org 的 UML 2.x 纯文本 «interface» / «abstract» 呈现方式冲突。
+ *    参见：
+ *      - https://plantuml.com/en/class-diagram   "Hide attributes, methods…" 一节
+ *      - https://plantuml.com/en/style-evolution 目前 <style> 块无对应 CSS 语法可替代
+ *    误区：`skinparam classAttributeIconSize 0` 只关掉属性行的 ●/◐/○ 可见性圆点；
+ *          `skinparam stereotypeCBackgroundColor transparent` 只是把圆圈背景变透明，
+ *          圆圈边框和里面的字母（C/I/A/E）仍会渲染。唯一可靠的做法是 `hide circle`。
  *
  * 其它 skinparam（BackgroundColor / BorderColor / FontColor 等）保留原样，它们与预置的
  * `<style>` 块协同工作、共同确保黑边白底、字体一致。
  */
 export function sanitizePlantUmlSource(source: string): string {
   if (!source || typeof source !== 'string') return source;
+
+  // 1. 移除 strictuml
   const STRICT = /^\s*skinparam\s+style\s+strictuml\b.*$/gim;
-  return source.replace(STRICT, '');
+  let out = source.replace(STRICT, '');
+
+  // 2. 若是类图（出现 class 关键字 + <<stereotype>>）且未显式声明 hide circle，则补上
+  const hasClassStereotype = /^\s*(?:abstract\s+)?class\s+\S[^{]*<<[^>]+>>/im.test(out);
+  const alreadyHidesCircle = /^\s*hide\s+(?:class\s+)?circle\b/im.test(out);
+  const alreadyShowsCircle = /^\s*show\s+(?:class\s+)?circle\b/im.test(out);
+  if (hasClassStereotype && !alreadyHidesCircle && !alreadyShowsCircle) {
+    // 插入到 @startuml 行之后（若无 @startuml 则插到最前面）。使用 `hide circle` 而不是
+    // `hide class circle`，二者语义相同但前者是官方文档最常见写法。
+    if (/^@startuml\b/im.test(out)) {
+      out = out.replace(/^@startuml\b.*$/im, (m) => `${m}\nhide circle`);
+    } else {
+      out = `hide circle\n${out}`;
+    }
+  }
+
+  return out;
 }
 
 export async function renderPlantUmlToSvg(source: string): Promise<string> {
