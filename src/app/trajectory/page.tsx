@@ -338,10 +338,7 @@ function StepDetail({ step }: { step: TraceStep }) {
         <Section title={`调用入参 messages（${step.messages.length}）`} defaultOpen>
           <div className="traj-msgs">
             {step.messages.map((m, i) => (
-              <div key={i} className="traj-msg">
-                <div className="traj-msg-role">[{m.role}]</div>
-                <pre className="traj-pre">{m.content}</pre>
-              </div>
+              <MessageItem key={i} role={m.role} content={m.content} />
             ))}
           </div>
         </Section>
@@ -525,5 +522,37 @@ function Section({
       </summary>
       <div className="traj-section-body">{children}</div>
     </details>
+  );
+}
+
+/**
+ * 单条 message 项：
+ * - 短内容（≤ 800 字符）直接完全展示；
+ * - 长内容默认折叠为 220px 预览（底部渐隐遮罩），点击「展开完整内容」按钮后完全撑开；
+ * - 折叠/展开按钮位于 role 标签同一行右侧，配合 content 长度信息（字符数）。
+ * 这样避免把上万字符的 SYSTEM prompt 塞进小滚动窗，也不会让页面初次展开时被单条超长消息完全占满。
+ */
+function MessageItem({ role, content }: { role: string; content: string }) {
+  const LONG_THRESHOLD = 800;
+  const isLong = content.length > LONG_THRESHOLD;
+  const [expanded, setExpanded] = useState(!isLong);
+  const collapsed = isLong && !expanded;
+  return (
+    <div className={`traj-msg${collapsed ? ' collapsed' : ''}`}>
+      <div className="traj-msg-role">
+        <span>[{role}]</span>
+        <span className="traj-msg-len">{content.length.toLocaleString()} chars</span>
+        {isLong && (
+          <button
+            type="button"
+            className="traj-msg-toggle"
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded ? '折叠' : '展开完整内容'}
+          </button>
+        )}
+      </div>
+      <pre className="traj-pre">{content}</pre>
+    </div>
   );
 }
