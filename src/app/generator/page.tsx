@@ -54,6 +54,10 @@ function GeneratorInner() {
   const [hasCreds, setHasCreds] = useState(true);
   const [importError, setImportError] = useState<string>('');
   const [transparent, setTransparent] = useState<boolean>(false);
+  const [editing, setEditing] = useState<boolean>(false);
+  const [editValue, setEditValue] = useState<string>('');
+  const [savingEdit, setSavingEdit] = useState<boolean>(false);
+  const [editError, setEditError] = useState<string>('');
   const turnsEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -77,6 +81,9 @@ function GeneratorInner() {
     setLoading(false);
     setRendering(false);
     setImportError('');
+    setEditing(false);
+    setEditValue('');
+    setEditError('');
   }, [resetKey]);
 
   useEffect(() => {
@@ -189,6 +196,8 @@ function GeneratorInner() {
     setTransparent(transparentNow);
 
     setLoading(true);
+    setEditing(false);
+    setEditError('');
     const turnId = uid();
     const pendingTurn: Turn = {
       id: turnId,
@@ -372,6 +381,43 @@ function GeneratorInner() {
     [tab],
   );
 
+  const startEdit = useCallback(() => {
+    setEditValue(currentPuml);
+    setEditError('');
+    setEditing(true);
+  }, [currentPuml]);
+
+  const saveEdit = useCallback(async () => {
+    const nextPuml = editValue;
+    if (!nextPuml.trim()) {
+      setEditError('PlantUML 代码不能为空。');
+      return;
+    }
+    setSavingEdit(true);
+    setEditError('');
+    setRendering(true);
+    try {
+      const res = await fetch('/api/render', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ puml: nextPuml }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || `渲染失败：HTTP ${res.status}`);
+      const svg = data.svg as string;
+      setCurrentPuml(nextPuml);
+      setLightSvg(svg);
+      setDarkSvg(toDarkSvg(svg));
+      setEditing(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setEditError(`保存失败：${msg}`);
+    } finally {
+      setSavingEdit(false);
+      setRendering(false);
+    }
+  }, [editValue]);
+
   return (
     <div className="generator">
       <div className="left-pane">
@@ -490,14 +536,22 @@ function GeneratorInner() {
             </button>
             <button
               className={`tab ${tab === 'light' ? 'active' : ''}`}
-              onClick={() => setTab('light')}
+              onClick={() => {
+                setEditing(false);
+                setEditError('');
+                setTab('light');
+              }}
               disabled={!lightSvg}
             >
               浅色 SVG
             </button>
             <button
               className={`tab ${tab === 'dark' ? 'active' : ''}`}
-              onClick={() => setTab('dark')}
+              onClick={() => {
+                setEditing(false);
+                setEditError('');
+                setTab('dark');
+              }}
               disabled={!darkSvg}
             >
               深色 SVG
@@ -516,14 +570,57 @@ function GeneratorInner() {
           )}
           {hasResult && (
             <>
-              <button
-                className="download-btn-inline"
-                onClick={downloadCurrent}
-                disabled={tab !== 'code' && ((tab === 'light' && !lightSvg) || (tab === 'dark' && !darkSvg))}
-              >
-                下载
-              </button>
-              {tab === 'code' && <pre className="code-view">{currentPuml}</pre>}
+              {tab === 'code' ? (
+                editing ? (
+                  <button
+                    className="download-btn-inline"
+                    onClick={saveEdit}
+                    disabled={savingEdit}
+                  >
+                    {savingEdit ? (
+                      <>
+                        <span className="spinner" style={{ marginRight: 6 }} /> 保存中
+                      </>
+                    ) : (
+                      '保存'
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    className="download-btn-inline"
+                    onClick={startEdit}
+                  >
+                    编辑
+                  </button>
+                )
+              ) : (
+                <button
+                  className="download-btn-inline"
+                  onClick={downloadCurrent}
+                  disabled={(tab === 'light' && !lightSvg) || (tab === 'dark' && !darkSvg)}
+                >
+                  下载
+                </button>
+              )}
+              {tab === 'code' && !editing && (
+                <pre className="code-view">{currentPuml}</pre>
+              )}
+              {tab === 'code' && editing && (
+                <>
+                  <textarea
+                    className="code-view code-edit"
+                    value={editValue}
+                    onChange={(e) => setEditValue(e.target.value)}
+                    spellCheck={false}
+                    disabled={savingEdit}
+                  />
+                  {editError && (
+                    <div className="warn-box" style={{ color: 'var(--danger)', marginTop: 10 }}>
+                      {editError}
+                    </div>
+                  )}
+                </>
+              )}
               {tab === 'light' && lightSvg && (
                 <div
                   className="svg-wrapper"

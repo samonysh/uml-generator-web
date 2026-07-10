@@ -423,6 +423,20 @@ textarea { resize: vertical; font-family: inherit; }
   word-break: normal;
 }
 
+textarea.code-edit {
+  display: block;
+  width: 100%;
+  resize: none;
+  border: 1px solid var(--border-strong);
+  outline: none;
+  white-space: pre;
+  tab-size: 2;
+  line-height: 1.5;
+}
+textarea.code-edit:focus {
+  border-color: var(--accent);
+}
+
 @media (max-width: 900px) {
   .generator {
     height: auto;
