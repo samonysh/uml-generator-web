@@ -10,6 +10,11 @@ then executes the release pipeline in order:
     4. Package release   - build a tar.gz archive of shippable files.
     5. Commit + push     - commit version bump (if any) and push main + tag.
     6. GitHub release    - `gh release create` with the archive attached.
+                           If the release already exists (partial prior run
+                           or manually published tag), automatically fall
+                           back to `gh release edit --notes` +
+                           `gh release upload --clobber` to keep the run
+                           idempotent.
 
 Usage:
     # Copy .env.release.example -> .env.release.local, edit values, then:
@@ -285,6 +290,63 @@ def read_release_notes(cfg: dict, version: str) -> str:
     return f"Release v{version}"
 
 
+_RELEASE_EXISTS_PATTERNS = (
+    "already exists",
+    "release already exists",
+    "already_exists",
+)
+
+
+def _release_already_exists(exc: subprocess.CalledProcessError) -> bool:
+    """Return True when `gh release create` failed because the tag/release exists."""
+    haystack = " ".join(
+        part
+        for part in (exc.stdout or "", exc.stderr or "")
+        if part
+    ).lower()
+    return any(pat in haystack for pat in _RELEASE_EXISTS_PATTERNS)
+
+
+def _update_existing_release(
+    cfg: dict, tag: str, notes: str, archive: Path
+) -> None:
+    """Fallback path: overwrite the notes and re-upload the archive in place.
+
+    Triggered when `gh release create` complains the release already exists —
+    e.g. a prior partial run created the release but a later step failed, or
+    the tag was published manually. `--clobber` on `release upload` makes the
+    asset upload idempotent by replacing any same-named asset.
+    """
+    warn(f"release {tag} already exists on GitHub — falling back to edit + upload")
+
+    edit_args = [
+        "gh",
+        "release",
+        "edit",
+        tag,
+        "--repo",
+        cfg["repo"],
+        "--notes",
+        notes,
+    ]
+    if cfg["prerelease"]:
+        edit_args += ["--prerelease"]
+    run(edit_args)
+
+    run(
+        [
+            "gh",
+            "release",
+            "upload",
+            tag,
+            str(archive),
+            "--repo",
+            cfg["repo"],
+            "--clobber",
+        ]
+    )
+
+
 def create_github_release(cfg: dict, version: str, archive: Path) -> None:
     step("Create GitHub release")
     tag = f"v{version}"
@@ -310,7 +372,20 @@ def create_github_release(cfg: dict, version: str, archive: Path) -> None:
         warn(f"[dry-run] {' '.join(args)}")
         return
 
-    run(args)
+    # Capture output so we can inspect stderr for the "already exists" signal
+    # without swallowing it — we re-emit both streams on any failure.
+    try:
+        run(args, capture=True)
+    except subprocess.CalledProcessError as exc:
+        if exc.stdout:
+            sys.stdout.write(exc.stdout)
+        if exc.stderr:
+            sys.stderr.write(exc.stderr)
+        if _release_already_exists(exc):
+            _update_existing_release(cfg, tag, notes, archive)
+        else:
+            raise
+
     log(f"GitHub release published: https://github.com/{cfg['repo']}/releases/tag/{tag}")
 
 
