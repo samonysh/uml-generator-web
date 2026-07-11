@@ -66,6 +66,8 @@ function GeneratorInner() {
   const [editValue, setEditValue] = useState<string>('');
   const [savingEdit, setSavingEdit] = useState<boolean>(false);
   const [editError, setEditError] = useState<string>('');
+  const [drawioLoading, setDrawioLoading] = useState<boolean>(false);
+  const [drawioError, setDrawioError] = useState<string>('');
   const turnsEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -384,6 +386,46 @@ function GeneratorInner() {
     triggerDownload(blob, `${base}.zip`);
   }, [currentPuml, lightSvg, darkSvg, title, turns]);
 
+  const downloadDrawio = useCallback(async () => {
+    if (!currentPuml || drawioLoading) return;
+    const creds = loadCredentials();
+    if (!creds) {
+      setHasCreds(false);
+      setDrawioError('尚未配置 LLM 凭据，无法调用模型生成 drawio。');
+      return;
+    }
+    // 从最后一轮拿 diagramType（后端只是当作 hint 使用）
+    const lastTurnWithPuml = [...turns].reverse().find((t) => t.puml);
+    const diagramType = lastTurnWithPuml?.diagramType || '';
+    setDrawioLoading(true);
+    setDrawioError('');
+    try {
+      const res = await fetch('/api/drawio', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          puml: currentPuml,
+          diagramType,
+          title,
+          credentials: creds,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || `drawio 转换失败：HTTP ${res.status}`);
+      }
+      const drawioXml = data.drawio as string;
+      if (!drawioXml) throw new Error('后端未返回有效 drawio XML');
+      const blob = new Blob([drawioXml], { type: 'application/xml;charset=utf-8' });
+      triggerDownload(blob, `${safeName(title)}.drawio`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setDrawioError(msg);
+    } finally {
+      setDrawioLoading(false);
+    }
+  }, [currentPuml, drawioLoading, turns, title]);
+
   const rightBodyClass = useMemo(
     () => `right-body${tab === 'dark' ? ' dark' : ''}`,
     [tab],
@@ -565,10 +607,35 @@ function GeneratorInner() {
               深色 SVG
             </button>
           </div>
+          <button
+            onClick={downloadDrawio}
+            disabled={!hasResult || drawioLoading}
+            title="调用 LLM 将当前 PlantUML 转换为 drawio 文件（.drawio）"
+          >
+            {drawioLoading ? (
+              <>
+                <span className="spinner" style={{ marginRight: 6 }} /> 转 drawio…
+              </>
+            ) : (
+              '转 drawio'
+            )}
+          </button>
           <button onClick={downloadPackage} disabled={!hasResult}>
             打包下载
           </button>
         </div>
+
+        {drawioError && (
+          <div
+            className="warn-box"
+            style={{
+              margin: '8px 16px 0',
+              color: 'var(--danger)',
+            }}
+          >
+            drawio 转换失败：{drawioError}
+          </div>
+        )}
 
         <div className={rightBodyClass}>
           {!hasResult && (
