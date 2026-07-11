@@ -408,6 +408,114 @@ textarea { resize: vertical; font-family: inherit; }
   vertical-align: top;
 }
 
+/* ==== 可交互的 SVG 预览器（缩放 / 平移） ==== */
+.svg-viewer {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.svg-viewer.dark {
+  background: #1e1e2e;
+  border-color: #2a2a3a;
+}
+.svg-viewer-stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+  /* 淡淡的网格背景，便于观察平移/缩放 */
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 24px 24px, 24px 24px;
+  background-position: center center;
+}
+.svg-viewer.dark .svg-viewer-stage {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+}
+.svg-viewer-stage.dragging { cursor: grabbing; }
+.svg-viewer-stage:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.svg-viewer-content {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform-origin: center center;
+  transform: translate(-50%, -50%);
+  will-change: transform;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.svg-viewer-content svg {
+  display: block;
+  max-width: none;
+  pointer-events: none;
+}
+
+.svg-viewer-toolbar {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  box-shadow: var(--shadow-menu);
+  z-index: 4;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.svg-viewer.dark .svg-viewer-toolbar {
+  background: rgba(20, 22, 34, 0.85);
+  border-color: #3a3a4c;
+  color: #e5e7eb;
+}
+.svg-viewer-btn {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.svg-viewer-btn:hover:not(:disabled) {
+  background: var(--btn-hover-bg);
+  border-color: var(--border);
+}
+.svg-viewer.dark .svg-viewer-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.svg-viewer-scale {
+  min-width: 44px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  padding: 0 4px;
+}
+.svg-viewer.dark .svg-viewer-scale { color: #cbd5e1; }
+
 .code-view {
   flex: 1;
   overflow: auto;

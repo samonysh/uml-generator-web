@@ -1,6 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  Suspense,
+} from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import JSZip from 'jszip';
@@ -622,16 +630,10 @@ function GeneratorInner() {
                 </>
               )}
               {tab === 'light' && lightSvg && (
-                <div
-                  className="svg-wrapper"
-                  dangerouslySetInnerHTML={{ __html: lightSvg }}
-                />
+                <SvgViewer svg={lightSvg} variant="light" />
               )}
               {tab === 'dark' && darkSvg && (
-                <div
-                  className="svg-wrapper"
-                  dangerouslySetInnerHTML={{ __html: darkSvg }}
-                />
+                <SvgViewer svg={darkSvg} variant="dark" />
               )}
             </>
           )}
@@ -655,4 +657,250 @@ function triggerDownload(blob: Blob, filename: string) {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+const MIN_SCALE = 0.1;
+const MAX_SCALE = 10;
+const ZOOM_STEP = 1.2;
+const PAN_STEP = 40;
+
+function clampScale(v: number): number {
+  return Math.max(MIN_SCALE, Math.min(MAX_SCALE, v));
+}
+
+interface SvgViewerProps {
+  svg: string;
+  variant: 'light' | 'dark';
+}
+
+function SvgViewer({ svg, variant }: SvgViewerProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const scaleRef = useRef(1);
+  useEffect(() => {
+    scaleRef.current = scale;
+  }, [scale]);
+  const [dragging, setDragging] = useState(false);
+  const dragStateRef = useRef<{
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    pointerId: number;
+  } | null>(null);
+
+  const resetView = useCallback(() => {
+    setScale(1);
+    setOffset({ x: 0, y: 0 });
+  }, []);
+
+  useLayoutEffect(() => {
+    setScale(1);
+    setOffset({ x: 0, y: 0 });
+    const contentEl = contentRef.current;
+    if (!contentEl) return;
+    const svgEl = contentEl.querySelector('svg');
+    if (svgEl) {
+      svgEl.removeAttribute('width');
+      svgEl.removeAttribute('height');
+      svgEl.style.width = '100%';
+      svgEl.style.height = '100%';
+      svgEl.style.maxWidth = 'none';
+      svgEl.style.display = 'block';
+    }
+  }, [svg]);
+
+  const zoomAtPoint = useCallback(
+    (nextScaleRaw: number, clientX?: number, clientY?: number) => {
+      const container = containerRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const cx = clientX ?? rect.left + rect.width / 2;
+      const cy = clientY ?? rect.top + rect.height / 2;
+      setScale((prevScale) => {
+        const nextScale = clampScale(nextScaleRaw);
+        if (nextScale === prevScale) return prevScale;
+        const ratio = nextScale / prevScale;
+        setOffset((prev) => {
+          const originX = rect.left + rect.width / 2 + prev.x;
+          const originY = rect.top + rect.height / 2 + prev.y;
+          const dx = cx - originX;
+          const dy = cy - originY;
+          return {
+            x: prev.x + dx * (1 - ratio),
+            y: prev.y + dy * (1 - ratio),
+          };
+        });
+        return nextScale;
+      });
+    },
+    [],
+  );
+
+  const zoomIn = useCallback(
+    () => zoomAtPoint(scale * ZOOM_STEP),
+    [scale, zoomAtPoint],
+  );
+  const zoomOut = useCallback(
+    () => zoomAtPoint(scale / ZOOM_STEP),
+    [scale, zoomAtPoint],
+  );
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const delta = -e.deltaY;
+      const factor = Math.exp(delta * 0.0015);
+      zoomAtPoint(scaleRef.current * factor, e.clientX, e.clientY);
+    };
+    container.addEventListener('wheel', onWheel, { passive: false });
+    return () => container.removeEventListener('wheel', onWheel);
+  }, [zoomAtPoint]);
+
+  const onPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      const container = containerRef.current;
+      if (!container) return;
+      container.setPointerCapture(e.pointerId);
+      dragStateRef.current = {
+        startX: e.clientX,
+        startY: e.clientY,
+        originX: offset.x,
+        originY: offset.y,
+        pointerId: e.pointerId,
+      };
+      setDragging(true);
+    },
+    [offset.x, offset.y],
+  );
+
+  const onPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const st = dragStateRef.current;
+      if (!st || st.pointerId !== e.pointerId) return;
+      setOffset({
+        x: st.originX + (e.clientX - st.startX),
+        y: st.originY + (e.clientY - st.startY),
+      });
+    },
+    [],
+  );
+
+  const endDrag = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const st = dragStateRef.current;
+      if (!st || st.pointerId !== e.pointerId) return;
+      const container = containerRef.current;
+      if (container && container.hasPointerCapture(e.pointerId)) {
+        container.releasePointerCapture(e.pointerId);
+      }
+      dragStateRef.current = null;
+      setDragging(false);
+    },
+    [],
+  );
+
+  const onKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      let handled = true;
+      switch (e.key) {
+        case 'ArrowUp':
+          setOffset((p) => ({ x: p.x, y: p.y + PAN_STEP }));
+          break;
+        case 'ArrowDown':
+          setOffset((p) => ({ x: p.x, y: p.y - PAN_STEP }));
+          break;
+        case 'ArrowLeft':
+          setOffset((p) => ({ x: p.x + PAN_STEP, y: p.y }));
+          break;
+        case 'ArrowRight':
+          setOffset((p) => ({ x: p.x - PAN_STEP, y: p.y }));
+          break;
+        case '+':
+        case '=':
+          zoomIn();
+          break;
+        case '-':
+        case '_':
+          zoomOut();
+          break;
+        case '0':
+          resetView();
+          break;
+        default:
+          handled = false;
+      }
+      if (handled) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    [zoomIn, zoomOut, resetView],
+  );
+
+  const percent = Math.round(scale * 100);
+
+  return (
+    <div className={`svg-viewer ${variant}`}>
+      <div
+        ref={containerRef}
+        className={`svg-viewer-stage${dragging ? ' dragging' : ''}`}
+        role="application"
+        aria-label="SVG 预览：可用鼠标滚轮缩放，拖拽平移；聚焦后使用方向键平移、+/- 缩放、0 复位"
+        tabIndex={0}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onPointerLeave={endDrag}
+        onKeyDown={onKeyDown}
+      >
+        <div
+          ref={contentRef}
+          className="svg-viewer-content"
+          style={{
+            transform: `translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
+          }}
+          dangerouslySetInnerHTML={{ __html: svg }}
+        />
+      </div>
+      <div className="svg-viewer-toolbar" role="toolbar" aria-label="SVG 缩放工具">
+        <button
+          type="button"
+          className="svg-viewer-btn"
+          onClick={zoomOut}
+          aria-label="缩小"
+          title="缩小（-）"
+        >
+          −
+        </button>
+        <span className="svg-viewer-scale" aria-live="polite">
+          {percent}%
+        </span>
+        <button
+          type="button"
+          className="svg-viewer-btn"
+          onClick={zoomIn}
+          aria-label="放大"
+          title="放大（+）"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          className="svg-viewer-btn"
+          onClick={resetView}
+          aria-label="重置视图"
+          title="重置（0）"
+        >
+          重置
+        </button>
+      </div>
+    </div>
+  );
 }
